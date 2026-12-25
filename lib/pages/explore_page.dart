@@ -157,65 +157,93 @@ class ExplorePage extends StatelessWidget {
               child: Obx(() {
                 final filtered = ctrl.filteredSpots;
 
+                if (ctrl.spotController.isLoading.value &&
+                    ctrl.spotController.spots.isEmpty) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: AppColor.primary),
+                  );
+                }
+
                 if (filtered.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: AppColor.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColor.border),
-                          ),
-                          child: const Icon(
-                            Icons.search_off_rounded,
-                            size: 48,
-                            color: AppColor.textMuted,
+                  return RefreshIndicator(
+                    color: AppColor.primary,
+                    backgroundColor: Colors.white,
+                    onRefresh: () => ctrl.spotController.fetchSpots(),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: AppColor.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppColor.border),
+                                  ),
+                                  child: const Icon(
+                                    Icons.search_off_rounded,
+                                    size: 48,
+                                    color: AppColor.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                const Text(
+                                  'Spot tidak ditemukan',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColor.textHeading,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Coba gunakan kata kunci atau filter kategori lain',
+                                  style: TextStyle(fontSize: 13, color: AppColor.textSecondary),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Spot tidak ditemukan',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColor.textHeading,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Coba gunakan kata kunci atau filter kategori lain',
-                          style: TextStyle(fontSize: 13, color: AppColor.textSecondary),
-                        ),
-                      ],
+                      ),
                     ),
                   );
                 }
 
-                return GridView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-                  physics: const BouncingScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 16,
-                    childAspectRatio: 0.70,
+                return RefreshIndicator(
+                  color: AppColor.primary,
+                  onRefresh: () => ctrl.spotController.fetchSpots(),
+                  child: GridView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 2,
+                      crossAxisSpacing: 14,
+                      mainAxisSpacing: 16,
+                      childAspectRatio: 0.70,
+                    ),
+                    itemCount: filtered.length,
+                    itemBuilder: (context, index) {
+                      final spot = filtered[index];
+                      final originalIndex = ctrl.spotController.spots.indexOf(spot);
+                      return ExploreSpotGridCard(
+                        spot: spot,
+                        onFavorite: () {
+                          if (originalIndex != -1) {
+                            ctrl.spotController.toggleFavorite(originalIndex);
+                          }
+                        },
+                      );
+                    },
                   ),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final spot = filtered[index];
-                    final originalIndex = ctrl.spotController.spots.indexOf(spot);
-                    return ExploreSpotGridCard(
-                      spot: spot,
-                      onFavorite: () {
-                        if (originalIndex != -1) {
-                          ctrl.spotController.toggleFavorite(originalIndex);
-                        }
-                      },
-                    );
-                  },
                 );
               }),
             ),

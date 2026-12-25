@@ -1,8 +1,10 @@
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:pnongki/controller/feed_controller.dart';
+import 'package:pnongki/controller/spot_controller.dart';
 import 'package:pnongki/utilities/color.dart';
 
 class CreatePostSheet extends StatelessWidget {
@@ -40,23 +42,35 @@ class CreatePostSheet extends StatelessWidget {
     final customTimeCtrl = TextEditingController();
     final customActivityCtrl = TextEditingController();
 
-    final RxString spotName = 'Kopi Tuku'.obs;
+    final RxList<String> spotNames = <String>[].obs;
+    if (Get.isRegistered<SpotController>()) {
+      final loadedNames = Get.find<SpotController>()
+          .spots
+          .map((s) => s['name']?.toString() ?? '')
+          .where((n) => n.isNotEmpty)
+          .toList();
+      spotNames.assignAll(loadedNames);
+    }
+    final List<String> availableSpots = spotNames.isNotEmpty
+        ? spotNames.toList()
+        : const [
+            'Kopi Tuku',
+            'Sejiwa Coffee',
+            'Tempat Nongki Rooftop',
+            'Armor Kopi Dago',
+            'Kopi Toko Djawa',
+          ];
+
+    final RxString spotName = availableSpots.first.obs;
     final RxDouble rating = 5.0.obs;
-    final Rx<File?> pickedImageFile = Rx<File?>(null);
+    final RxBool isSubmitting = false.obs;
+    final Rx<Uint8List?> pickedImageBytes = Rx<Uint8List?>(null);
     final RxString selectedPresetImage = ''.obs;
     final ImagePicker picker = ImagePicker();
 
     final RxString selectedMeetupTime = 'Hari Ini, 16:30 WIB'.obs;
     final RxString selectedActivity = 'Nugas Bareng Skripsi 💻'.obs;
     final RxInt maxParticipants = 5.obs;
-
-    final List<String> availableSpots = const [
-      'Kopi Tuku',
-      'Sejiwa Coffee',
-      'Tempat Nongkrong',
-      'Armor Kopi Dago',
-      'Kopi Toko Djawa',
-    ];
 
     final List<String> meetupTimePresets = const [
       'Hari Ini, 16:30 WIB',
@@ -85,11 +99,12 @@ class CreatePostSheet extends StatelessWidget {
       try {
         final XFile? photo = await picker.pickImage(
           source: source,
-          imageQuality: 85,
-          maxWidth: 1200,
+          imageQuality: 60,
+          maxWidth: 640,
         );
         if (photo != null) {
-          pickedImageFile.value = File(photo.path);
+          final bytes = await photo.readAsBytes();
+          pickedImageBytes.value = bytes;
           selectedPresetImage.value = '';
         }
       } catch (e) {
@@ -474,7 +489,7 @@ class CreatePostSheet extends StatelessWidget {
                       const SizedBox(height: 8),
 
                       _buildPhotoSelector(
-                        pickedImageFile: pickedImageFile,
+                        pickedImageBytes: pickedImageBytes,
                         selectedPresetImage: selectedPresetImage,
                         presetImages: presetImages,
                         onPickCamera: () => pickFromSource(ImageSource.camera),
@@ -520,60 +535,82 @@ class CreatePostSheet extends StatelessWidget {
                             ),
                             elevation: 0,
                           ),
-                          onPressed: () {
-                            final caption = ajakanCaptionCtrl.text.trim().isEmpty
-                                ? 'Yuk kumpul nongkrong dan ${selectedActivity.value.toLowerCase()} di ${spotName.value}! Jangan ragu gabung yaa.'
-                                : ajakanCaptionCtrl.text.trim();
+                          onPressed: isSubmitting.value
+                              ? null
+                              : () async {
+                                  final caption = ajakanCaptionCtrl.text.trim().isEmpty
+                                      ? 'Yuk kumpul nongkrong dan ${selectedActivity.value.toLowerCase()} di ${spotName.value}! Jangan ragu gabung yaa.'
+                                      : ajakanCaptionCtrl.text.trim();
 
-                            final String finalImage = pickedImageFile.value != null
-                                ? pickedImageFile.value!.path
-                                : (selectedPresetImage.value.isNotEmpty
-                                    ? selectedPresetImage.value
-                                    : presetImages[1]);
+                                  final String finalImage = pickedImageBytes.value != null
+                                      ? 'data:image/jpeg;base64,${base64Encode(pickedImageBytes.value!)}'
+                                      : (selectedPresetImage.value.isNotEmpty
+                                          ? selectedPresetImage.value
+                                          : presetImages[1]);
 
-                            controller.createAjakan(
-                              spotName: spotName.value,
-                              spotLocation: 'Bandung',
-                              spotCategory: 'Cafe & Workspace',
-                              meetupDate: selectedMeetupTime.value,
-                              activity: selectedActivity.value,
-                              maxParticipants: maxParticipants.value,
-                              caption: caption,
-                              image: finalImage,
-                              tags: ['#AjakNongki', '#${spotName.value.replaceAll(' ', '')}', '#pNongki'],
-                            );
+                                  isSubmitting.value = true;
+                                  final ok = await controller.createAjakan(
+                                    spotName: spotName.value,
+                                    spotLocation: 'Bandung',
+                                    spotCategory: 'Cafe & Workspace',
+                                    meetupDate: selectedMeetupTime.value,
+                                    activity: selectedActivity.value,
+                                    maxParticipants: maxParticipants.value,
+                                    caption: caption,
+                                    image: finalImage,
+                                    tags: [
+                                      '#AjakNongki',
+                                      '#${spotName.value.replaceAll(' ', '')}',
+                                      '#pNongki',
+                                    ],
+                                  );
+                                  isSubmitting.value = false;
 
-                            Navigator.pop(context);
+                                  if (ok && context.mounted) {
+                                    Navigator.pop(context);
 
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Row(
-                                  children: const [
-                                    Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Row(
+                                          children: const [
+                                            Icon(Icons.check_circle_rounded,
+                                                color: Colors.white, size: 20),
+                                            SizedBox(width: 8),
+                                            Text(
+                                                'Ajakan nongkrong berhasil di-upload ke Feeds! 🎉'),
+                                          ],
+                                        ),
+                                        backgroundColor: AppColor.secondary,
+                                        behavior: SnackBarBehavior.floating,
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(12)),
+                                      ),
+                                    );
+                                  }
+                                },
+                          child: isSubmitting.value
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(Icons.groups_rounded, size: 20),
                                     SizedBox(width: 8),
-                                    Text('Ajakan nongkrong berhasil di-upload ke Feeds! 🎉'),
+                                    Text(
+                                      'Publikasikan Ajakan Nongkrong',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ],
                                 ),
-                                backgroundColor: AppColor.secondary,
-                                behavior: SnackBarBehavior.floating,
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                            );
-                          },
-                          child: const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.groups_rounded, size: 20),
-                              SizedBox(width: 8),
-                              Text(
-                                'Publikasikan Ajakan Nongkrong',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
                         ),
                       ),
                       const SizedBox(height: 20),
@@ -656,7 +693,7 @@ class CreatePostSheet extends StatelessWidget {
                     const SizedBox(height: 8),
 
                     _buildPhotoSelector(
-                      pickedImageFile: pickedImageFile,
+                      pickedImageBytes: pickedImageBytes,
                       selectedPresetImage: selectedPresetImage,
                       presetImages: presetImages,
                       onPickCamera: () => pickFromSource(ImageSource.camera),
@@ -702,62 +739,80 @@ class CreatePostSheet extends StatelessWidget {
                           ),
                           elevation: 0,
                         ),
-                        onPressed: () {
-                          if (captionCtrl.text.trim().isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Tuliskan cerita singkat tentang tempat nongki ini!'),
-                                backgroundColor: AppColor.danger,
-                              ),
-                            );
-                            return;
-                          }
+                        onPressed: isSubmitting.value
+                            ? null
+                            : () async {
+                                if (captionCtrl.text.trim().isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                          'Tuliskan cerita singkat tentang tempat nongki ini!'),
+                                      backgroundColor: AppColor.danger,
+                                    ),
+                                  );
+                                  return;
+                                }
 
-                          final String finalImage = pickedImageFile.value != null
-                              ? pickedImageFile.value!.path
-                              : (selectedPresetImage.value.isNotEmpty
-                                  ? selectedPresetImage.value
-                                  : presetImages[0]);
+                                final String finalImage = pickedImageBytes.value != null
+                                    ? 'data:image/jpeg;base64,${base64Encode(pickedImageBytes.value!)}'
+                                    : (selectedPresetImage.value.isNotEmpty
+                                        ? selectedPresetImage.value
+                                        : presetImages[0]);
 
-                          controller.createPost(
-                            spotName: spotName.value,
-                            spotCategory: 'Coffee Shop',
-                            caption: captionCtrl.text,
-                            rating: rating.value,
-                            image: finalImage,
-                          );
+                                isSubmitting.value = true;
+                                final ok = await controller.createPost(
+                                  spotName: spotName.value,
+                                  spotCategory: 'Coffee Shop',
+                                  caption: captionCtrl.text,
+                                  rating: rating.value,
+                                  image: finalImage,
+                                );
+                                isSubmitting.value = false;
 
-                          Navigator.pop(context);
+                                if (ok && context.mounted) {
+                                  Navigator.pop(context);
 
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Row(
-                                children: const [
-                                  Icon(Icons.check_circle_rounded, color: Colors.white, size: 20),
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Row(
+                                        children: const [
+                                          Icon(Icons.check_circle_rounded,
+                                              color: Colors.white, size: 20),
+                                          SizedBox(width: 8),
+                                          Text('Cerita nongkimu berhasil dipublikasikan!'),
+                                        ],
+                                      ),
+                                      backgroundColor: AppColor.primary,
+                                      behavior: SnackBarBehavior.floating,
+                                      shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(12)),
+                                    ),
+                                  );
+                                }
+                              },
+                        child: isSubmitting.value
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.send_rounded, size: 18),
                                   SizedBox(width: 8),
-                                  Text('Cerita nongkimu berhasil dipublikasikan!'),
+                                  Text(
+                                    'Publikasikan ke Feeds',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
                                 ],
                               ),
-                              backgroundColor: AppColor.primary,
-                              behavior: SnackBarBehavior.floating,
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            ),
-                          );
-                        },
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.send_rounded, size: 18),
-                            SizedBox(width: 8),
-                            Text(
-                              'Publikasikan ke Feeds',
-                              style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
                     const SizedBox(height: 20),
@@ -772,13 +827,13 @@ class CreatePostSheet extends StatelessWidget {
   }
 
   Widget _buildPhotoSelector({
-    required Rx<File?> pickedImageFile,
+    required Rx<Uint8List?> pickedImageBytes,
     required RxString selectedPresetImage,
     required List<String> presetImages,
     required VoidCallback onPickCamera,
     required VoidCallback onPickGallery,
   }) {
-    final hasLocalImage = pickedImageFile.value != null;
+    final hasLocalImage = pickedImageBytes.value != null;
     final hasPresetImage = selectedPresetImage.value.isNotEmpty;
 
     if (hasLocalImage) {
@@ -786,8 +841,8 @@ class CreatePostSheet extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
-            child: Image.file(
-              pickedImageFile.value!,
+            child: Image.memory(
+              pickedImageBytes.value!,
               width: double.infinity,
               height: 180,
               fit: BoxFit.cover,
@@ -797,7 +852,7 @@ class CreatePostSheet extends StatelessWidget {
             top: 8,
             right: 8,
             child: GestureDetector(
-              onTap: () => pickedImageFile.value = null,
+              onTap: () => pickedImageBytes.value = null,
               child: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: const BoxDecoration(
@@ -919,7 +974,7 @@ class CreatePostSheet extends StatelessWidget {
               return GestureDetector(
                 onTap: () {
                   selectedPresetImage.value = presetImages[idx];
-                  pickedImageFile.value = null;
+                  pickedImageBytes.value = null;
                 },
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10),

@@ -97,48 +97,74 @@ class NotificationPage extends StatelessWidget {
               child: Obx(() {
                 final list = ctrl.filteredNotifications;
 
+                if (ctrl.isLoading.value && ctrl.notifications.isEmpty) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: AppColor.primary),
+                  );
+                }
+
                 if (list.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(20),
-                          decoration: BoxDecoration(
-                            color: AppColor.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColor.border),
-                          ),
-                          child: const Icon(
-                            Icons.notifications_none_rounded,
-                            size: 40,
-                            color: AppColor.textMuted,
+                  return RefreshIndicator(
+                    color: AppColor.primary,
+                    backgroundColor: Colors.white,
+                    onRefresh: () => ctrl.fetchNotifications(),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: AppColor.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppColor.border),
+                                  ),
+                                  child: const Icon(
+                                    Icons.notifications_none_rounded,
+                                    size: 40,
+                                    color: AppColor.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                const Text(
+                                  'Tidak ada notifikasi',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColor.textHeading,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Pemberitahuan baru akan muncul di sini',
+                                  style: TextStyle(fontSize: 12.5, color: AppColor.textSecondary),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 14),
-                        const Text(
-                          'Tidak ada notifikasi',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColor.textHeading,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Pemberitahuan baru akan muncul di sini',
-                          style: TextStyle(fontSize: 12.5, color: AppColor.textSecondary),
-                        ),
-                      ],
+                      ),
                     ),
                   );
                 }
 
-                return ListView.separated(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 12),
+                return RefreshIndicator(
+                  color: AppColor.primary,
+                  onRefresh: () => ctrl.fetchNotifications(),
+                  child: ListView.separated(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    itemCount: list.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 12),
                   itemBuilder: (context, index) {
                     final item = list[index];
 
@@ -209,6 +235,7 @@ class NotificationPage extends StatelessWidget {
                       ),
                     );
                   },
+                  ),
                 );
               }),
             ),

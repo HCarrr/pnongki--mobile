@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:get/get.dart';
 import 'package:pnongki/controller/detail_controller.dart';
 import 'package:pnongki/utilities/color.dart';
@@ -187,9 +188,15 @@ class DetailPage extends StatelessWidget {
 
         final rute = ctrl.currentTransitRoute;
 
-        return CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
+        return RefreshIndicator(
+          color: AppColor.primary,
+          backgroundColor: Colors.white,
+          onRefresh: () => ctrl.refreshDetail(),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            slivers: [
             SliverAppBar(
               expandedHeight: 310,
               pinned: true,
@@ -757,7 +764,352 @@ class DetailPage extends StatelessWidget {
                       ),
                     ],
 
-                    const SizedBox(height: 30),
+                    const SizedBox(height: 26),
+
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(22),
+                        border: Border.all(color: AppColor.border),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColor.textPrimary.withValues(alpha: 0.06),
+                            blurRadius: 14,
+                            offset: const Offset(0, 4),
+                            spreadRadius: 0,
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(9),
+                                decoration: BoxDecoration(
+                                  color: AppColor.surfaceGreen,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: const Icon(
+                                  Icons.map_rounded,
+                                  color: AppColor.primary,
+                                  size: 20,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    const Text(
+                                      'Lokasi & Peta',
+                                      style: TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColor.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      '${ctrl.spotLatLng.latitude.toStringAsFixed(5)}, ${ctrl.spotLatLng.longitude.toStringAsFixed(5)}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppColor.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: () {
+                                  if (ctrl.showRouteOverlay.value) {
+                                    ctrl.focusOnSpot();
+                                  } else {
+                                    ctrl.fitRouteBounds();
+                                  }
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: ctrl.showRouteOverlay.value
+                                        ? AppColor.primary
+                                        : AppColor.surfaceGreen,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: AppColor.primary.withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        ctrl.showRouteOverlay.value
+                                            ? Icons.place_rounded
+                                            : Icons.route_rounded,
+                                        size: 14,
+                                        color: ctrl.showRouteOverlay.value
+                                            ? Colors.white
+                                            : AppColor.primary,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        ctrl.showRouteOverlay.value ? 'Fokus Spot' : 'Lihat Rute',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: ctrl.showRouteOverlay.value
+                                              ? Colors.white
+                                              : AppColor.primary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: SizedBox(
+                              height: 220,
+                              width: double.infinity,
+                              child: Stack(
+                                children: [
+                                  FlutterMap(
+                                    mapController: ctrl.mapController,
+                                    options: MapOptions(
+                                      initialCenter: ctrl.spotLatLng,
+                                      initialZoom: 15.5,
+                                      minZoom: 10,
+                                      maxZoom: 18,
+                                    ),
+                                    children: [
+                                      TileLayer(
+                                        urlTemplate:
+                                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                        userAgentPackageName: 'com.pnongki.app',
+                                      ),
+                                      if (ctrl.showRouteOverlay.value)
+                                        PolylineLayer(
+                                          polylines: [
+                                            Polyline(
+                                              points: [
+                                                ctrl.departureLatLng,
+                                                ctrl.spotLatLng,
+                                              ],
+                                              strokeWidth: 4,
+                                              color: AppColor.primary,
+                                            ),
+                                          ],
+                                        ),
+                                      MarkerLayer(
+                                        markers: [
+                                          if (ctrl.showRouteOverlay.value)
+                                            Marker(
+                                              point: ctrl.departureLatLng,
+                                              width: 42,
+                                              height: 42,
+                                              child: Container(
+                                                decoration: BoxDecoration(
+                                                  color: AppColor.secondary,
+                                                  shape: BoxShape.circle,
+                                                  border: Border.all(
+                                                    color: Colors.white,
+                                                    width: 2.5,
+                                                  ),
+                                                  boxShadow: [
+                                                    BoxShadow(
+                                                      color: AppColor.shadow
+                                                          .withValues(alpha: 0.25),
+                                                      blurRadius: 8,
+                                                      offset: const Offset(0, 2),
+                                                    ),
+                                                  ],
+                                                ),
+                                                child: const Icon(
+                                                  Icons.my_location_rounded,
+                                                  color: Colors.white,
+                                                  size: 18,
+                                                ),
+                                              ),
+                                            ),
+                                          Marker(
+                                            point: ctrl.spotLatLng,
+                                            width: 150,
+                                            height: 68,
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Container(
+                                                  padding: const EdgeInsets.symmetric(
+                                                      horizontal: 8, vertical: 3),
+                                                  decoration: BoxDecoration(
+                                                    color: AppColor.primary,
+                                                    borderRadius: BorderRadius.circular(8),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: AppColor.shadow
+                                                            .withValues(alpha: 0.2),
+                                                        blurRadius: 6,
+                                                        offset: const Offset(0, 2),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: Text(
+                                                    spotName,
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight: FontWeight.w800,
+                                                      color: Colors.white,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Container(
+                                                  padding: const EdgeInsets.all(5),
+                                                  decoration: BoxDecoration(
+                                                    color: Colors.white,
+                                                    shape: BoxShape.circle,
+                                                    border: Border.all(
+                                                      color: AppColor.primary,
+                                                      width: 2.5,
+                                                    ),
+                                                    boxShadow: [
+                                                      BoxShadow(
+                                                        color: AppColor.shadow
+                                                            .withValues(alpha: 0.25),
+                                                        blurRadius: 8,
+                                                        offset: const Offset(0, 2),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  child: const Icon(
+                                                    Icons.local_cafe_rounded,
+                                                    size: 14,
+                                                    color: AppColor.primary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                  Positioned(
+                                    right: 10,
+                                    bottom: 10,
+                                    child: Column(
+                                      children: [
+                                        GestureDetector(
+                                          onTap: ctrl.zoomIn,
+                                          child: Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white,
+                                              borderRadius: BorderRadius.circular(10),
+                                              border: Border.all(color: AppColor.border),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: AppColor.shadow
+                                                      .withValues(alpha: 0.12),
+                                                  blurRadius: 6,
+                                                  offset: const Offset(0, 2),
+                                                ),
+                                              ],
+                                            ),
+                                            child: const Icon(
+                                              Icons.add_rounded,
+                                              size: 18,
+                                              color: AppColor.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 6),
+                                        GestureDetector(
+                                          onTap: ctrl.zoomOut,
+                                          child: Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: BoxDecoration(
+                                              color: Colors.white,
+                                              borderRadius: BorderRadius.circular(10),
+                                              border: Border.all(color: AppColor.border),
+                                              boxShadow: [
+                                                BoxShadow(
+                                                  color: AppColor.shadow
+                                                      .withValues(alpha: 0.12),
+                                                  blurRadius: 6,
+                                                  offset: const Offset(0, 2),
+                                                ),
+                                              ],
+                                            ),
+                                            child: const Icon(
+                                              Icons.remove_rounded,
+                                              size: 18,
+                                              color: AppColor.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Positioned(
+                                    left: 8,
+                                    bottom: 8,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.88),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: const Text(
+                                        '© OpenStreetMap',
+                                        style: TextStyle(
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColor.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.location_on_outlined,
+                                size: 15,
+                                color: AppColor.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  spotAddress,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColor.textSecondary,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 24),
 
                     Container(
                       padding: const EdgeInsets.all(20),
@@ -843,7 +1195,9 @@ class DetailPage extends StatelessWidget {
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          ctrl.departurePoints[ctrl.selectedDepartureIndex.value]['name'] as String,
+                                          ctrl.departurePoints.isEmpty
+                                              ? 'Memuat titik keberangkatan...'
+                                              : ctrl.departurePoints[ctrl.selectedDepartureIndex.value.clamp(0, ctrl.departurePoints.length - 1)]['name'] as String,
                                           style: const TextStyle(
                                             fontSize: 13.5,
                                             fontWeight: FontWeight.w800,
@@ -852,7 +1206,9 @@ class DetailPage extends StatelessWidget {
                                         ),
                                         const SizedBox(height: 1),
                                         Text(
-                                          'Zona: ${ctrl.departurePoints[ctrl.selectedDepartureIndex.value]['zone']}',
+                                          ctrl.departurePoints.isEmpty
+                                              ? 'Zona: Bandung'
+                                              : 'Zona: ${ctrl.departurePoints[ctrl.selectedDepartureIndex.value.clamp(0, ctrl.departurePoints.length - 1)]['zone']}',
                                           style: const TextStyle(
                                             fontSize: 11,
                                             color: AppColor.textSecondary,
@@ -1090,9 +1446,13 @@ class DetailPage extends StatelessWidget {
 
                           GestureDetector(
                             onTap: () {
+                              ctrl.fitRouteBounds();
+                              final depName = ctrl.departurePoints.isEmpty
+                                  ? 'Bandung'
+                                  : ctrl.departurePoints[ctrl.selectedDepartureIndex.value.clamp(0, ctrl.departurePoints.length - 1)]['name'];
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Text('Rute ${spotName} dari ${ctrl.departurePoints[ctrl.selectedDepartureIndex.value]['name']} siap digunakan!'),
+                                  content: Text('Rute $spotName dari $depName ditampilkan di peta!'),
                                   backgroundColor: AppColor.primary,
                                   duration: const Duration(seconds: 2),
                                 ),
@@ -1139,6 +1499,7 @@ class DetailPage extends StatelessWidget {
               ),
             ),
           ],
+        ),
         );
       }),
     );

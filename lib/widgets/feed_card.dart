@@ -1,5 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:pnongki/controller/feed_controller.dart';
 import 'package:pnongki/utilities/color.dart';
 import 'package:pnongki/widgets/comments_sheet.dart';
@@ -15,8 +18,27 @@ class FeedCard extends StatelessWidget {
   });
 
   Widget _buildFeedImage(String imagePath) {
-    final isNetwork =
-        imagePath.startsWith('http://') || imagePath.startsWith('https://');
+    if (imagePath.startsWith('data:image')) {
+      try {
+        final commaIdx = imagePath.indexOf(',');
+        if (commaIdx != -1) {
+          final bytes = base64Decode(imagePath.substring(commaIdx + 1));
+          return Image.memory(
+            bytes,
+            width: double.infinity,
+            height: 220,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _buildImagePlaceholder(),
+          );
+        }
+      } catch (_) {
+        return _buildImagePlaceholder();
+      }
+    }
+
+    final isNetwork = imagePath.startsWith('http://') ||
+        imagePath.startsWith('https://') ||
+        imagePath.startsWith('blob:');
 
     if (isNetwork) {
       return Image.network(
@@ -26,7 +48,9 @@ class FeedCard extends StatelessWidget {
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => _buildImagePlaceholder(),
       );
-    } else {
+    }
+
+    if (!kIsWeb && imagePath.isNotEmpty) {
       return Image.file(
         File(imagePath),
         width: double.infinity,
@@ -35,6 +59,55 @@ class FeedCard extends StatelessWidget {
         errorBuilder: (_, _, _) => _buildImagePlaceholder(),
       );
     }
+
+    return _buildImagePlaceholder();
+  }
+
+  void _confirmDelete(BuildContext context, int feedId) {
+    Get.dialog(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Row(
+          children: [
+            Icon(Icons.delete_outline_rounded, color: AppColor.danger, size: 24),
+            SizedBox(width: 10),
+            Text(
+              'Hapus Postingan?',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
+            ),
+          ],
+        ),
+        content: const Text(
+          'Postingan ini akan dihapus dari linimasa feeds. Yakin ingin melanjutkan?',
+          style: TextStyle(fontSize: 13, color: AppColor.textDark, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: AppColor.textSecondary, fontWeight: FontWeight.w700),
+            ),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColor.danger,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              elevation: 0,
+            ),
+            onPressed: () {
+              Get.back();
+              controller.deleteFeed(feedId);
+            },
+            child: const Text(
+              'Hapus',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildImagePlaceholder() {
@@ -425,6 +498,22 @@ class FeedCard extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                GestureDetector(
+                  onTap: () => _confirmDelete(context, feedId),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: AppColor.dangerLight,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.delete_outline_rounded,
+                      size: 16,
+                      color: AppColor.danger,
+                    ),
                   ),
                 ),
               ],

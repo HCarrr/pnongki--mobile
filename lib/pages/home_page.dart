@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:pnongki/controller/banner_ad_controller.dart';
 import 'package:pnongki/controller/spot_controller.dart';
 import 'package:pnongki/routes/route_name.dart';
 import 'package:pnongki/utilities/color.dart';
@@ -19,9 +20,19 @@ class HomePage extends StatelessWidget {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
+        child: RefreshIndicator(
+          color: AppColor.primary,
+          onRefresh: () async {
+            await controller.fetchSpots();
+            if (Get.isRegistered<BannerAdController>()) {
+              await Get.find<BannerAdController>().fetchBanners();
+            }
+          },
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
@@ -209,6 +220,15 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 16),
 
               Obx(() {
+                if (controller.isLoading.value && controller.spots.isEmpty) {
+                  return const SizedBox(
+                    height: 150,
+                    child: Center(
+                      child: CircularProgressIndicator(color: AppColor.primary),
+                    ),
+                  );
+                }
+
                 if (controller.spots.isEmpty) {
                   return const SizedBox(
                     height: 150,
@@ -354,6 +374,7 @@ class HomePage extends StatelessWidget {
               const SizedBox(height: 32),
             ],
           ),
+        ),
         ),
       ),
     );

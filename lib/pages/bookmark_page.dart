@@ -70,61 +70,82 @@ class BookmarkPage extends StatelessWidget {
                     .toList();
 
                 if (bookmarked.isEmpty) {
-                  return Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(22),
-                            decoration: BoxDecoration(
-                              color: AppColor.surface,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: AppColor.border),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColor.shadow.withValues(alpha: 0.04),
-                                  blurRadius: 16,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.bookmark_border_rounded,
-                              size: 48,
-                              color: AppColor.textMuted,
+                  return RefreshIndicator(
+                    color: AppColor.primary,
+                    backgroundColor: Colors.white,
+                    onRefresh: () => controller.fetchSpots(),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Center(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 32),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(22),
+                                    decoration: BoxDecoration(
+                                      color: AppColor.surface,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(color: AppColor.border),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: AppColor.shadow.withValues(alpha: 0.04),
+                                          blurRadius: 16,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Icon(
+                                      Icons.bookmark_border_rounded,
+                                      size: 48,
+                                      color: AppColor.textMuted,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 18),
+                                  const Text(
+                                    'Belum ada spot tersimpan',
+                                    style: TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColor.textHeading,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  const Text(
+                                    'Temukan spot favoritmu di Home atau Explore lalu tekan ikon hati untuk menyimpannya.',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: AppColor.textSecondary,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            'Belum ada spot tersimpan',
-                            style: TextStyle(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w700,
-                              color: AppColor.textHeading,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Temukan spot favoritmu di Home atau Explore lalu tekan ikon hati untuk menyimpannya.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: AppColor.textSecondary,
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   );
                 }
 
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: bookmarked.length,
+                return RefreshIndicator(
+                  color: AppColor.primary,
+                  backgroundColor: Colors.white,
+                  onRefresh: () => controller.fetchSpots(),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    itemCount: bookmarked.length,
                   itemBuilder: (context, index) {
                     final spot = bookmarked[index];
                     final originalIndex = controller.spots.indexOf(spot);
@@ -246,6 +267,7 @@ class BookmarkPage extends StatelessWidget {
                       ),
                     );
                   },
+                ),
                 );
               }),
             ),

@@ -194,78 +194,105 @@ class FeedsPage extends StatelessWidget {
               child: Obx(() {
                 final list = ctrl.filteredFeeds;
 
+                if (ctrl.isLoading.value && ctrl.feeds.isEmpty) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: AppColor.primary),
+                  );
+                }
+
                 if (list.isEmpty) {
                   final isAjakanFilter = ctrl.activeFilter.value == 'Ajakan Nongki';
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(22),
-                          decoration: BoxDecoration(
-                            color: AppColor.surface,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColor.border),
-                          ),
-                          child: Icon(
-                            isAjakanFilter ? Icons.groups_outlined : Icons.forum_outlined,
-                            size: 48,
-                            color: AppColor.textMuted,
+                  return RefreshIndicator(
+                    color: AppColor.primary,
+                    backgroundColor: Colors.white,
+                    onRefresh: () => ctrl.fetchFeeds(),
+                    child: LayoutBuilder(
+                      builder: (context, constraints) => SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
+                        ),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                          child: Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(22),
+                                  decoration: BoxDecoration(
+                                    color: AppColor.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppColor.border),
+                                  ),
+                                  child: Icon(
+                                    isAjakanFilter ? Icons.groups_outlined : Icons.forum_outlined,
+                                    size: 48,
+                                    color: AppColor.textMuted,
+                                  ),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  isAjakanFilter
+                                      ? 'Belum ada ajakan nongkrong'
+                                      : 'Belum ada cerita feeds',
+                                  style: const TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColor.textHeading,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  isAjakanFilter
+                                      ? 'Yuk ajak teman-teman nongkrong bareng di cafe favoritmu!'
+                                      : 'Jadilah yang pertama membagikan foto tempat nongki favoritmu!',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(fontSize: 13, color: AppColor.textSecondary),
+                                ),
+                                const SizedBox(height: 18),
+                                ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isAjakanFilter ? AppColor.secondary : AppColor.primary,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                    elevation: 0,
+                                  ),
+                                  onPressed: () => CreatePostSheet.show(
+                                    context,
+                                    ctrl,
+                                    initialType: isAjakanFilter ? 'ajakan' : 'cerita',
+                                  ),
+                                  icon: Icon(
+                                    isAjakanFilter ? Icons.groups_rounded : Icons.add_a_photo_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    isAjakanFilter ? 'Buat Ajakan Sekarang' : 'Buat Post Pertama',
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                        const SizedBox(height: 16),
-                        Text(
-                          isAjakanFilter
-                              ? 'Belum ada ajakan nongkrong'
-                              : 'Belum ada cerita feeds',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: AppColor.textHeading,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          isAjakanFilter
-                              ? 'Yuk ajak teman-teman nongkrong bareng di cafe favoritmu!'
-                              : 'Jadilah yang pertama membagikan foto tempat nongki favoritmu!',
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: AppColor.textSecondary),
-                        ),
-                        const SizedBox(height: 18),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: isAjakanFilter ? AppColor.secondary : AppColor.primary,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                            elevation: 0,
-                          ),
-                          onPressed: () => CreatePostSheet.show(
-                            context,
-                            ctrl,
-                            initialType: isAjakanFilter ? 'ajakan' : 'cerita',
-                          ),
-                          icon: Icon(
-                            isAjakanFilter ? Icons.groups_rounded : Icons.add_a_photo_rounded,
-                            size: 18,
-                          ),
-                          label: Text(
-                            isAjakanFilter ? 'Buat Ajakan Sekarang' : 'Buat Post Pertama',
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   );
                 }
 
-                return ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                  physics: const BouncingScrollPhysics(),
-                  itemCount: list.length,
-                  itemBuilder: (context, index) {
-                    final feed = list[index];
-                    return FeedCard(feed: feed, controller: ctrl);
-                  },
+                return RefreshIndicator(
+                  color: AppColor.primary,
+                  onRefresh: () => ctrl.fetchFeeds(),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+                    physics: const AlwaysScrollableScrollPhysics(
+                      parent: BouncingScrollPhysics(),
+                    ),
+                    itemCount: list.length,
+                    itemBuilder: (context, index) {
+                      final feed = list[index];
+                      return FeedCard(feed: feed, controller: ctrl);
+                    },
+                  ),
                 );
               }),
             ),

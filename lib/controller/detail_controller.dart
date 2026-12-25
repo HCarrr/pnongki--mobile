@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:get/get.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:pnongki/controller/spot_controller.dart';
+import 'package:pnongki/services/api_service.dart';
 import 'package:pnongki/utilities/color.dart';
 
 class DetailController extends GetxController {
@@ -10,41 +13,43 @@ class DetailController extends GetxController {
   final RxMap<String, dynamic> spot = <String, dynamic>{}.obs;
   final RxInt selectedDepartureIndex = 0.obs;
   final RxInt activeImageIndex = 0.obs;
+  final RxBool isLoadingDeparture = false.obs;
+  final RxBool showRouteOverlay = false.obs;
   late final PageController imagePageController;
+  final MapController mapController = MapController();
   Timer? _imageCarouselTimer;
 
-  final List<Map<String, dynamic>> departurePoints = const [
+  final RxList<Map<String, dynamic>> departurePoints = <Map<String, dynamic>>[
     {
+      'id': 0,
       'name': 'Telkom University (Gerbang Utama)',
       'zone': 'Dayeuhkolot / Bojongsoang',
       'icon': Icons.school_rounded,
+      'lat': -6.973007,
+      'lng': 107.630428,
+      'totalTime': '30 - 40 Menit',
+      'totalCost': 'Rp 8.000',
+      'distance': '8.5 km',
+      'transits': 1,
+      'steps': [
+        {
+          'type': 'walk',
+          'title': 'Jalan kaki ke Halte Luar Telkom University',
+          'desc': 'Jalan sekitar 60 meter keluar dari pos satpam gerbang utama.',
+          'time': '3 Menit',
+          'badge': 'Jalan Santai',
+        },
+        {
+          'type': 'bus',
+          'title': 'Naik Trans Metro Pasundan (TMP) Koridor 4D',
+          'desc': 'Naik bus arah Leuwipanjang / BEC. Turun di Halte Simpang Buah Batu / BKR.',
+          'time': '18 Menit',
+          'fare': 'Rp 4.900 (Tap E-Money / QRIS)',
+          'badge': 'Bus TMP 4D',
+        },
+      ],
     },
-    {
-      'name': 'Stasiun Bandung (Pintu Hall)',
-      'zone': 'Kebon Jeruk / Pusat Kota',
-      'icon': Icons.train_rounded,
-    },
-    {
-      'name': 'Stasiun Kiaracondong',
-      'zone': 'Kiaracondong / Bandung Timur',
-      'icon': Icons.directions_transit_rounded,
-    },
-    {
-      'name': 'Terminal Leuwipanjang',
-      'zone': 'Bojongloa Kidul / Bandung Selatan',
-      'icon': Icons.directions_bus_rounded,
-    },
-    {
-      'name': 'Dipatiukur (Depan Unpad)',
-      'zone': 'Coblong / Bandung Utara',
-      'icon': Icons.account_balance_rounded,
-    },
-    {
-      'name': 'Simpang Dago',
-      'zone': 'Dago / Coblong',
-      'icon': Icons.traffic_rounded,
-    },
-  ];
+  ].obs;
 
   @override
   void onInit() {
@@ -60,6 +65,59 @@ class DetailController extends GetxController {
     final galleryList = (spot['gallery'] as List<dynamic>?) ?? [];
     if (galleryList.length > 1) {
       startAutoCarousel(galleryList.length);
+    }
+
+    fetchDeparturePoints();
+  }
+
+  Future<void> refreshDetail() async {
+    await spotController.fetchSpots();
+    final id = (spot['id'] as num?)?.toInt();
+    if (id != null && id > 0) {
+      final updated = spotController.spots.firstWhereOrNull((s) => s['id'] == id);
+      if (updated != null) {
+        spot.assignAll(updated);
+      }
+    }
+    await fetchDeparturePoints();
+  }
+
+  Future<void> fetchDeparturePoints() async {
+    isLoadingDeparture.value = true;
+    try {
+      final data = await ApiService.get('/departure-points');
+      if (data is List && data.isNotEmpty) {
+        final mapped = data.map((raw) {
+          final item = Map<String, dynamic>.from(raw as Map);
+          final rawSteps = (item['steps'] as List?)
+                  ?.whereType<Map>()
+                  .map((s) => Map<String, dynamic>.from(s))
+                  .toList() ??
+              <Map<String, dynamic>>[];
+
+          return <String, dynamic>{
+            'id': (item['id'] as num?)?.toInt() ?? 0,
+            'name': item['name']?.toString() ?? '',
+            'zone': item['zone']?.toString() ?? '',
+            'icon': ApiService.mapIconName(item['iconName']?.toString()),
+            'lat': (item['lat'] as num?)?.toDouble() ?? -6.914744,
+            'lng': (item['lng'] as num?)?.toDouble() ?? 107.60981,
+            'totalTime': item['totalTime']?.toString() ?? '20 - 30 Menit',
+            'totalCost': item['totalCost']?.toString() ?? 'Rp 5.000',
+            'distance': item['distance']?.toString() ?? '5 km',
+            'transits': (item['transits'] as num?)?.toInt() ?? 0,
+            'steps': rawSteps,
+          };
+        }).toList();
+
+        departurePoints.assignAll(mapped);
+        if (selectedDepartureIndex.value >= departurePoints.length) {
+          selectedDepartureIndex.value = 0;
+        }
+      }
+    } catch (_) {
+    } finally {
+      isLoadingDeparture.value = false;
     }
   }
 
@@ -134,207 +192,129 @@ class DetailController extends GetxController {
     }
   }
 
+  Color _stepBadgeColor(String type) {
+    switch (type) {
+      case 'bus':
+        return AppColor.primary;
+      case 'angkot':
+        return AppColor.warningDark;
+      case 'finish':
+        return AppColor.textPrimary;
+      default:
+        return AppColor.textSecondary;
+    }
+  }
+
   Map<String, dynamic> get currentTransitRoute {
     final spotName = spot['name'] as String? ?? 'Tempat Nongki';
-    final depIndex = selectedDepartureIndex.value;
-    final titik = departurePoints[depIndex]['name'] as String;
-
-    if (depIndex == 0) {
+    if (departurePoints.isEmpty) {
       return {
-        'totalTime': '30 - 40 Menit',
-        'totalCost': 'Rp 8.000',
-        'distance': '8.5 km',
-        'transits': 1,
-        'steps': [
-          {
-            'type': 'walk',
-            'title': 'Jalan kaki ke Halte Luar Telkom University',
-            'desc': 'Jalan sekitar 60 meter keluar dari pos satpam gerbang utama.',
-            'time': '3 Menit',
-            'badge': 'Jalan Santai',
-            'badgeColor': AppColor.textSecondary,
-          },
-          {
-            'type': 'bus',
-            'title': 'Naik Trans Metro Pasundan (TMP) Koridor 4D',
-            'desc': 'Naik bus arah Leuwipanjang / BEC. Turun di Halte Simpang Buah Batu / BKR.',
-            'time': '18 Menit',
-            'fare': 'Rp 4.900 (Tap E-Money / QRIS)',
-            'badge': 'Bus TMP 4D',
-            'badgeColor': AppColor.primary,
-          },
-          {
-            'type': 'angkot',
-            'title': 'Oper Angkot Hijau-Strip Kuning (04 Buahbatu - Dago)',
-            'desc': 'Naik dari seberang Halte Simpang, minta turun tepat di seberang $spotName.',
-            'time': '12 Menit',
-            'fare': 'Rp 4.000 (Tunai)',
-            'badge': 'Angkot 04',
-            'badgeColor': AppColor.warningDark,
-          },
-          {
-            'type': 'finish',
-            'title': 'Sampai di $spotName',
-            'desc': 'Lokasi tujuan berada di sisi jalan. Selamat nongki!',
-            'time': 'Tiba',
-            'badge': 'Tujuan Kamu',
-            'badgeColor': AppColor.textPrimary,
-          },
-        ],
-      };
-    } else if (depIndex == 1) {
-      return {
-        'totalTime': '20 - 25 Menit',
-        'totalCost': 'Rp 5.000',
-        'distance': '4.2 km',
+        'totalTime': '-',
+        'totalCost': '-',
+        'distance': '-',
         'transits': 0,
-        'steps': [
-          {
-            'type': 'walk',
-            'title': 'Keluar Pintu Utara Stasiun Bandung',
-            'desc': 'Menuju ke Jalan Kebon Kawung / Halte Stasiun.',
-            'time': '2 Menit',
-            'badge': 'Jalan Kaki',
-            'badgeColor': AppColor.textSecondary,
-          },
-          {
-            'type': 'angkot',
-            'title': 'Naik Angkot St. Hall - Sadang Serang (Hijau Polos)',
-            'desc': 'Naik langsung tanpa oper transit. Beri tahu supir untuk turun di dekat $spotName.',
-            'time': '18 Menit',
-            'fare': 'Rp 5.000 (Uang Pas)',
-            'badge': 'Angkot Hijau',
-            'badgeColor': AppColor.warningDark,
-          },
-          {
-            'type': 'finish',
-            'title': 'Sampai di $spotName',
-            'desc': 'Tepat di seberang halte penurunan.',
-            'time': 'Tiba',
-            'badge': 'Tujuan',
-            'badgeColor': AppColor.textPrimary,
-          },
-        ],
-      };
-    } else if (depIndex == 2) {
-      return {
-        'totalTime': '35 - 45 Menit',
-        'totalCost': 'Rp 9.000',
-        'distance': '7.8 km',
-        'transits': 1,
-        'steps': [
-          {
-            'type': 'walk',
-            'title': 'Jalan ke Pintu Keluar Barat Kiaracondong',
-            'desc': 'Menuju ke Jl. Ibrahim Adjie.',
-            'time': '4 Menit',
-            'badge': 'Jalan Kaki',
-            'badgeColor': AppColor.textSecondary,
-          },
-          {
-            'type': 'angkot',
-            'title': 'Naik Angkot 08 (Cicaheum - Leuwipanjang)',
-            'desc': 'Turun di Perempatan Jl. Gatot Subroto.',
-            'time': '16 Menit',
-            'fare': 'Rp 4.000',
-            'badge': 'Angkot 08',
-            'badgeColor': AppColor.warningDark,
-          },
-          {
-            'type': 'bus',
-            'title': 'Oper Feeder TMB / Angkot 01A',
-            'desc': 'Lanjut perjalanan hingga simpang lokasi $spotName.',
-            'time': '15 Menit',
-            'fare': 'Rp 5.000',
-            'badge': 'Feeder TMB',
-            'badgeColor': AppColor.primary,
-          },
-          {
-            'type': 'finish',
-            'title': 'Tiba di $spotName',
-            'desc': 'Jalan 20 meter menuju pintu masuk.',
-            'time': 'Tiba',
-            'badge': 'Tujuan',
-            'badgeColor': AppColor.textPrimary,
-          },
-        ],
-      };
-    } else if (depIndex == 3) {
-      return {
-        'totalTime': '30 - 35 Menit',
-        'totalCost': 'Rp 4.900',
-        'distance': '6.4 km',
-        'transits': 0,
-        'steps': [
-          {
-            'type': 'walk',
-            'title': 'Menuju Shelter Bus Dalam Terminal',
-            'desc': 'Pilih jalur Bus Trans Metro Pasundan (TMP) Koridor 2.',
-            'time': '3 Menit',
-            'badge': 'Jalan Kaki',
-            'badgeColor': AppColor.textSecondary,
-          },
-          {
-            'type': 'bus',
-            'title': 'Naik Bus TMP Koridor 2 (Leuwipanjang - Dago)',
-            'desc': 'Bus AC berkapasitas besar. Turun di Halte terdekat dari $spotName.',
-            'time': '25 Menit',
-            'fare': 'Rp 4.900 (Kartu E-Money)',
-            'badge': 'Bus TMP AC',
-            'badgeColor': AppColor.primary,
-          },
-          {
-            'type': 'finish',
-            'title': 'Tiba di $spotName',
-            'desc': 'Jalan kaki santai 50m ke pintu masuk kafe.',
-            'time': 'Tiba',
-            'badge': 'Tujuan',
-            'badgeColor': AppColor.textPrimary,
-          },
-        ],
-      };
-    } else {
-      return {
-        'totalTime': '15 - 20 Menit',
-        'totalCost': 'Rp 4.000',
-        'distance': '3.5 km',
-        'transits': 0,
-        'steps': [
-          {
-            'type': 'walk',
-            'title': 'Menuju ke Pangkalan / Simpang $titik',
-            'desc': 'Tunggu angkot arah kota.',
-            'time': '2 Menit',
-            'badge': 'Jalan Kaki',
-            'badgeColor': AppColor.textSecondary,
-          },
-          {
-            'type': 'angkot',
-            'title': 'Naik Angkot Kalapa - Dago (Hijau Oranye)',
-            'desc': 'Turun tepat di depan gang / jalan masuk $spotName.',
-            'time': '15 Menit',
-            'fare': 'Rp 4.000 (Tunai)',
-            'badge': 'Angkot Dago',
-            'badgeColor': AppColor.warningDark,
-          },
-          {
-            'type': 'finish',
-            'title': 'Tiba di $spotName',
-            'desc': 'Kafe terlihat jelas di samping jalan.',
-            'time': 'Tiba',
-            'badge': 'Tujuan',
-            'badgeColor': AppColor.textPrimary,
-          },
-        ],
+        'steps': <Map<String, dynamic>>[],
       };
     }
+
+    final safeIdx = selectedDepartureIndex.value.clamp(0, departurePoints.length - 1);
+    final selected = departurePoints[safeIdx];
+    final rawSteps = (selected['steps'] as List?) ?? [];
+
+    final steps = rawSteps.map((s) {
+      final map = Map<String, dynamic>.from(s as Map);
+      final type = map['type']?.toString() ?? 'walk';
+      final result = <String, dynamic>{
+        'type': type,
+        'title': map['title']?.toString() ?? '',
+        'desc': map['desc']?.toString() ?? '',
+        'time': map['time']?.toString() ?? '',
+        'badge': map['badge']?.toString() ?? 'Transit',
+        'badgeColor': _stepBadgeColor(type),
+      };
+      if (map['fare'] != null && map['fare'].toString().isNotEmpty) {
+        result['fare'] = map['fare'].toString();
+      }
+      return result;
+    }).toList();
+
+    final hasFinish = steps.isNotEmpty && steps.last['type'] == 'finish';
+    if (!hasFinish) {
+      steps.add({
+        'type': 'finish',
+        'title': 'Sampai di $spotName',
+        'desc': 'Lokasi tujuan berada di dekat titik turun. Selamat nongki!',
+        'time': 'Tiba',
+        'badge': 'Tujuan Kamu',
+        'badgeColor': AppColor.textPrimary,
+      });
+    }
+
+    return {
+      'totalTime': selected['totalTime']?.toString() ?? '-',
+      'totalCost': selected['totalCost']?.toString() ?? '-',
+      'distance': selected['distance']?.toString() ?? '-',
+      'transits': (selected['transits'] as num?)?.toInt() ?? 0,
+      'steps': steps,
+    };
+  }
+
+  LatLng get spotLatLng {
+    final lat = (spot['lat'] as num?)?.toDouble() ?? -6.914744;
+    final lng = (spot['lng'] as num?)?.toDouble() ?? 107.60981;
+    return LatLng(lat, lng);
+  }
+
+  LatLng get departureLatLng {
+    if (departurePoints.isEmpty) {
+      return const LatLng(-6.973007, 107.630428);
+    }
+    final safeIdx = selectedDepartureIndex.value.clamp(0, departurePoints.length - 1);
+    final selected = departurePoints[safeIdx];
+    final lat = (selected['lat'] as num?)?.toDouble() ?? -6.973007;
+    final lng = (selected['lng'] as num?)?.toDouble() ?? 107.630428;
+    return LatLng(lat, lng);
+  }
+
+  void zoomIn() {
+    try {
+      final nextZoom = (mapController.camera.zoom + 1.0).clamp(10.0, 18.0);
+      mapController.move(mapController.camera.center, nextZoom);
+    } catch (_) {}
+  }
+
+  void zoomOut() {
+    try {
+      final nextZoom = (mapController.camera.zoom - 1.0).clamp(10.0, 18.0);
+      mapController.move(mapController.camera.center, nextZoom);
+    } catch (_) {}
+  }
+
+  void focusOnSpot() {
+    showRouteOverlay.value = false;
+    try {
+      mapController.move(spotLatLng, 16.0);
+    } catch (_) {}
+  }
+
+  void fitRouteBounds() {
+    showRouteOverlay.value = true;
+    try {
+      final bounds = LatLngBounds.fromPoints([spotLatLng, departureLatLng]);
+      mapController.fitCamera(
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: const EdgeInsets.all(52),
+        ),
+      );
+    } catch (_) {}
   }
 
   @override
   void onClose() {
     _imageCarouselTimer?.cancel();
     imagePageController.dispose();
+    mapController.dispose();
     super.onClose();
   }
 }
-

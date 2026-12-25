@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:pnongki/services/api_service.dart';
 import 'package:pnongki/utilities/color.dart';
 
 class TambahTempatSheet extends StatelessWidget {
@@ -20,6 +21,7 @@ class TambahTempatSheet extends StatelessWidget {
     final alamatController = TextEditingController();
     final waController = TextEditingController();
     final RxString kategoriPilihan = 'Coffee Shop'.obs;
+    final RxBool isSubmitting = false.obs;
 
     final List<String> daftarKategori = const [
       'Coffee Shop',
@@ -153,11 +155,14 @@ class TambahTempatSheet extends StatelessWidget {
             Obx(
               () => Wrap(
                 spacing: 8,
+                runSpacing: 8,
                 children: daftarKategori.map((kat) {
                   final isSelected = kategoriPilihan.value == kat;
                   return ChoiceChip(
                     label: Text(kat),
                     selected: isSelected,
+                    checkmarkColor: Colors.white,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     onSelected: (selected) {
                       if (selected) {
                         kategoriPilihan.value = kat;
@@ -252,72 +257,119 @@ class TambahTempatSheet extends StatelessWidget {
             SizedBox(
               width: double.infinity,
               height: 48,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColor.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+              child: Obx(
+                () => ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColor.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    elevation: 0,
                   ),
-                  elevation: 0,
-                ),
-                onPressed: () {
-                  final namaTempat = namaTempatController.text.trim();
-                  if (namaTempat.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Silakan masukkan nama tempat usahamu!'),
-                        backgroundColor: AppColor.danger,
-                      ),
-                    );
-                    return;
-                  }
-                  Navigator.pop(context);
-                  Get.dialog(
-                    AlertDialog(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                      title: const Row(
-                        children: [
-                          Icon(Icons.check_circle_rounded, color: AppColor.primary, size: 28),
-                          SizedBox(width: 10),
-                          Text(
-                            'Pendaftaran Diterima!',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  onPressed: isSubmitting.value
+                      ? null
+                      : () async {
+                          final namaTempat = namaTempatController.text.trim();
+                          final alamat = alamatController.text.trim();
+                          final wa = waController.text.trim();
+                          if (namaTempat.isEmpty || alamat.isEmpty || wa.isEmpty) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Lengkapi nama tempat, alamat, dan nomor WhatsApp!'),
+                                backgroundColor: AppColor.danger,
+                              ),
+                            );
+                            return;
+                          }
+
+                          isSubmitting.value = true;
+                          try {
+                            await ApiService.post('/partners', {
+                              'placeName': namaTempat,
+                              'category': kategoriPilihan.value,
+                              'address': alamat,
+                              'whatsapp': wa,
+                            });
+
+                            if (context.mounted) {
+                              Navigator.pop(context);
+                            }
+                            Get.dialog(
+                              AlertDialog(
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(20)),
+                                title: const Row(
+                                  children: [
+                                    Icon(Icons.check_circle_rounded,
+                                        color: AppColor.primary, size: 28),
+                                    SizedBox(width: 10),
+                                    Text(
+                                      'Pendaftaran Diterima!',
+                                      style: TextStyle(
+                                          fontSize: 18, fontWeight: FontWeight.w800),
+                                    ),
+                                  ],
+                                ),
+                                content: Text(
+                                  'Terima kasih telah mendaftarkan "$namaTempat". Pengajuan sudah masuk ke panel admin pNongki dan tim kurator akan menghubungi nomor WhatsApp Anda.',
+                                  style: const TextStyle(
+                                      fontSize: 13,
+                                      height: 1.45,
+                                      color: AppColor.textDark),
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Get.back(),
+                                    child: const Text(
+                                      'Selesai',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColor.primary,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Gagal mengirim pendaftaran: ${e.toString().replaceFirst('Exception: ', '')}',
+                                  ),
+                                  backgroundColor: AppColor.danger,
+                                ),
+                              );
+                            }
+                          } finally {
+                            isSubmitting.value = false;
+                          }
+                        },
+                  child: isSubmitting.value
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: Colors.white,
                           ),
-                        ],
-                      ),
-                      content: Text(
-                        'Terima kasih telah mendaftarkan "$namaTempat". Tim kurator pNongki akan menghubungi nomor WhatsApp Anda dalam 1x24 jam untuk verifikasi.',
-                        style: const TextStyle(fontSize: 13, height: 1.45, color: AppColor.textDark),
-                      ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Get.back(),
-                          child: const Text(
-                            'Selesai',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColor.primary,
+                        )
+                      : const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.send_rounded, size: 18),
+                            SizedBox(width: 8),
+                            Text(
+                              'Ajukan Pendaftaran Gratis',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
-                          ),
+                          ],
                         ),
-                      ],
-                    ),
-                  );
-                },
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.send_rounded, size: 18),
-                    SizedBox(width: 8),
-                    Text(
-                      'Ajukan Pendaftaran Gratis',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
                 ),
               ),
             ),

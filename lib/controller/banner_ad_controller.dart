@@ -2,88 +2,68 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:pnongki/routes/route_name.dart';
+import 'package:pnongki/services/api_service.dart';
+import 'package:pnongki/utilities/color.dart';
 import 'package:pnongki/widgets/tambah_tempat_sheet.dart';
 
 class BannerAdController extends GetxController {
   final RxInt currentAdIndex = 0.obs;
+  final RxBool isLoading = false.obs;
+  final RxList<Map<String, dynamic>> bannerAds = <Map<String, dynamic>>[].obs;
   late final PageController pageController;
   Timer? _autoPlayTimer;
-
-  final List<Map<String, dynamic>> bannerAds = [
-    {
-      'id': 'telu_promo',
-      'tag': 'PROMO SPESIAL TEL-U',
-      'sponsor': 'IKLAN',
-      'title': 'Diskon 30% Nongki Nugas',
-      'desc': 'Tunjukkan KTM di 15+ coffee shop mitra pNongki Bandung',
-      'gradient': const [
-        Color(0xFF0F472A),
-        Color(0xFF0D5C35),
-        Color(0xFF0A4025),
-      ],
-      'icon': Icons.discount_rounded,
-      'cta': 'Klaim Promo',
-      'action': 'explore',
-    },
-    {
-      'id': 'weekend_event',
-      'tag': 'EVENT AKHIR PEKAN',
-      'sponsor': 'SPONSORED',
-      'title': 'Acoustic Night & Art Market',
-      'desc': 'Sabtu malam @ Sejiwa Coffee Bandung • Masuk Gratis!',
-      'gradient': const [
-        Color(0xFF1E1B4B),
-        Color(0xFF2E2A72),
-        Color(0xFF17153B),
-      ],
-      'icon': Icons.music_note_rounded,
-      'cta': 'Lihat Event',
-      'action': 'explore',
-    },
-    {
-      'id': 'mitra_kafe',
-      'tag': 'GABUNG MITRA KAFE',
-      'sponsor': 'IKLAN MITRA',
-      'title': 'Punya Kafe Baru di Bandung?',
-      'desc': 'Daftarkan kafenmu gratis & raih ribuan anak muda nongki!',
-      'gradient': const [
-        Color(0xFF0F172A),
-        Color(0xFF1E293B),
-        Color(0xFF0A0F1D),
-      ],
-      'icon': Icons.storefront_rounded,
-      'cta': 'Daftar Gratis',
-      'action': 'tambah_mitra',
-    },
-    {
-      'id': 'happy_hour',
-      'tag': 'HAPPY HOUR SUNSET',
-      'sponsor': 'PROMO',
-      'title': 'Cashback 50% Sunset Nongki',
-      'desc': 'Setiap Jumat - Minggu jam 16.00 - 19.00 WIB via QRIS',
-      'gradient': const [
-        Color(0xFF451A03),
-        Color(0xFF78350F),
-        Color(0xFF321200),
-      ],
-      'icon': Icons.coffee_rounded,
-      'cta': 'Cek Tempat',
-      'action': 'explore',
-    },
-  ];
 
   @override
   void onInit() {
     super.onInit();
     pageController = PageController();
-    _startTimer();
+    fetchBanners();
+  }
+
+  Future<void> fetchBanners() async {
+    isLoading.value = true;
+    try {
+      final data = await ApiService.get('/banners?activeOnly=true');
+      if (data is List) {
+        final mapped = data.map((raw) {
+          final item = Map<String, dynamic>.from(raw as Map);
+          final rawColors = (item['gradientColors'] as List?)
+                  ?.map((c) => ApiService.parseHexColor(c.toString(), AppColor.primary))
+                  .toList() ??
+              <Color>[];
+          final gradient = rawColors.length >= 2
+              ? rawColors
+              : <Color>[AppColor.primary, AppColor.primaryDark];
+
+          return <String, dynamic>{
+            'id': item['slug']?.toString() ?? '${item['id']}',
+            'tag': item['tag']?.toString() ?? 'PROMO',
+            'sponsor': item['sponsor']?.toString() ?? 'IKLAN',
+            'title': item['title']?.toString() ?? '',
+            'desc': item['desc']?.toString() ?? '',
+            'gradient': gradient,
+            'icon': ApiService.mapIconName(item['iconName']?.toString()),
+            'cta': item['cta']?.toString() ?? 'Lihat',
+            'action': item['action']?.toString() ?? 'explore',
+          };
+        }).toList();
+        bannerAds.assignAll(mapped);
+        if (currentAdIndex.value >= bannerAds.length) {
+          currentAdIndex.value = 0;
+        }
+        _startTimer();
+      }
+    } catch (_) {
+    } finally {
+      isLoading.value = false;
+    }
   }
 
   void _startTimer() {
     _autoPlayTimer?.cancel();
     if (bannerAds.length <= 1) return;
     _autoPlayTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (!pageController.hasClients) return;
+      if (!pageController.hasClients || bannerAds.length <= 1) return;
       final nextPage = (currentAdIndex.value + 1) % bannerAds.length;
       pageController.animateToPage(
         nextPage,
@@ -126,4 +106,3 @@ class BannerAdController extends GetxController {
     super.onClose();
   }
 }
-
